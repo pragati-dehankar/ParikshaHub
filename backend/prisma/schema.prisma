@@ -1,0 +1,203 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Table ownership (by convention, each service touches only its own tables):
+// application-service: Application | payment-service: Payment
+// allocation-service: Centre, Allocation, Waitlist, AdmitCard
+// exam-service: Sheet, AnswerKey, Score, Objection, Attendance, ResultPublication, MeritEntry
+// shared: OutboxEvent, ProcessedEvent, NotificationLog
+
+model Application {
+  id                 String   @id @default(uuid())
+  name               String
+  email              String   @unique
+  districtPrefs      String[]
+  needsAccessibility Boolean  @default(false)
+  feeWaiver          Boolean  @default(false)
+  photoUrl           String
+  photoVersion       Int      @default(1)
+  status             String   // FEE_PENDING | ELIGIBLE
+  createdAt          DateTime @default(now())
+}
+
+model Payment {
+  id            String    @id @default(uuid())
+  applicationId String
+  kind          String    @default("FEE") // FEE | OBJECTION | OBJECTION_REFUND
+  ref           String    @default("")
+  amountPaise   Int
+  status        String    @default("PENDING") // PENDING | SUCCESS | FAILED | REFUNDED
+  gatewayTxnId  String    @unique
+  createdAt     DateTime  @default(now())
+  confirmedAt   DateTime?
+
+  @@unique([applicationId, kind, ref])
+}
+
+model Centre {
+  id           String  @id
+  district     String
+  capacity     Int
+  filled       Int     @default(0)
+  isAccessible Boolean @default(true)
+  status       String  @default("ACTIVE") // ACTIVE | CANCELLED
+
+  @@index([district, status])
+}
+
+model Allocation {
+  applicationId String   @id
+  centreId      String
+  shift         String
+  createdAt     DateTime @default(now())
+
+  @@index([centreId])
+}
+
+model Waitlist {
+  applicationId String   @id
+  reason        String
+  createdAt     DateTime @default(now())
+}
+
+model AdmitCard {
+  applicationId  String    @id
+  name           String
+  photoUrl       String
+  photoVersion   Int
+  centreId       String
+  shift          String
+  status         String    @default("PENDING") // PENDING | REGENERATING | READY
+  pdfKey         String?
+  pdfFingerprint String?
+  generatedAt    DateTime?
+}
+
+model Sheet {
+  id           String   @id @default(uuid())
+  barcode      String   @unique
+  hubId        String
+  fileKey      String
+  checksum     String
+  status       String   @default("UPLOADED") // UPLOADED | READY | MANUAL_REVIEW
+  reviewReason String?
+  shift        String?
+  answers      Json?
+  uploadedAt   DateTime @default(now())
+
+  @@index([shift, status])
+}
+
+model AnswerKey {
+  id        String   @id @default(uuid())
+  shift     String
+  version   Int
+  answers   Json
+  active    Boolean  @default(true)
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@unique([shift, version])
+  @@index([shift, active])
+}
+
+model Score {
+  sheetId    String   @id
+  barcode    String
+  shift      String
+  keyVersion Int
+  correct    Int
+  wrong      Int
+  rawMarks   Float
+  normalized Float?
+  scoredAt   DateTime @default(now())
+
+  @@index([barcode])
+  @@index([shift, keyVersion])
+}
+
+model Objection {
+  id            String    @id @default(uuid())
+  applicationId String
+  barcode       String
+  shift         String
+  questionNo    Int
+  proposedAns   String
+  reason        String
+  status        String    @default("FEE_PENDING") // FEE_PENDING | SUBMITTED | ACCEPTED | REJECTED
+  createdAt     DateTime  @default(now())
+  resolvedAt    DateTime?
+
+  @@unique([applicationId, shift, questionNo])
+  @@index([status])
+}
+
+model Attendance {
+  applicationId String   @id
+  barcode       String   @unique
+  shift         String
+  centreId      String
+  present       Boolean
+  recordedAt    DateTime @default(now())
+}
+
+model ResultPublication {
+  revision    Int      @id
+  publishedAt DateTime @default(now())
+  isActive    Boolean  @default(true)
+  note        String?
+  totalScored Int
+}
+
+model MeritEntry {
+  revision      Int
+  rank          Int
+  applicationId String
+  barcode       String
+  shift         String
+  rawMarks      Float
+  normalized    Float
+  status        String   @default("QUALIFIED")
+
+  @@id([revision, applicationId])
+  @@index([revision, rank])
+}
+
+model NotificationLog {
+  id            String   @id @default(uuid())
+  eventId       String
+  applicationId String
+  channel       String   // SMS | WHATSAPP
+  status        String   // SENT | FALLBACK_SENT | FAILED
+  attempts      Int      @default(1)
+  payload       Json
+  createdAt     DateTime @default(now())
+
+  @@unique([eventId, applicationId])
+}
+
+model OutboxEvent {
+  id          String    @id @default(uuid())
+  type        String
+  version     Int       @default(1)
+  aggregateId String
+  payload     Json
+  createdAt   DateTime  @default(now())
+  publishedAt DateTime?
+
+  @@index([publishedAt, createdAt])
+}
+
+model ProcessedEvent {
+  consumer    String
+  eventId     String
+  processedAt DateTime @default(now())
+
+  @@id([consumer, eventId])
+}

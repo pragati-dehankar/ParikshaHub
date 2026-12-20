@@ -1,0 +1,111 @@
+x-env: &env
+  DATABASE_URL: postgresql://pariksha:pariksha@postgres:5432/pariksha
+  REDIS_HOST: redis
+  S3_ENDPOINT: http://minio:9000
+  GATEWAY_URL: http://payment-gateway-sim:4001
+  SMS_VENDOR_URL: http://sms-vendor-sim:4002
+  WHATSAPP_VENDOR_URL: http://whatsapp-vendor-sim:4003
+  DEPARTMENT_WEBHOOK_URL: http://department-sim:4004
+  PAYMENT_CALLBACK_URL: http://payment-service:3002/api/webhooks/gateway
+
+x-app: &app
+  build: .
+  restart: unless-stopped
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    redis: { condition: service_started }
+    minio: { condition: service_started }
+
+services:
+  postgres:
+    image: postgres:16
+    environment: { POSTGRES_USER: pariksha, POSTGRES_PASSWORD: pariksha, POSTGRES_DB: pariksha }
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U pariksha"], interval: 3s, retries: 20 }
+  redis:
+    image: redis:7
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
+    ports: ["6379:6379"]
+    volumes: [redisdata:/data]
+  minio:
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment: { MINIO_ROOT_USER: minioadmin, MINIO_ROOT_PASSWORD: minioadmin }
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [miniodata:/data]
+
+  migrate:
+    build: .
+    environment: { <<: *env }
+    command: sh -c "npx prisma db push --skip-generate && npm run seed"
+    depends_on: { postgres: { condition: service_healthy } }
+
+  payment-gateway-sim:
+    <<: *app
+    command: npm run sim:gateway
+    environment: { <<: *env }
+    ports: ["4001:4001"]
+  sms-vendor-sim:
+    <<: *app
+    command: npm run sim:sms
+    environment: { <<: *env }
+    ports: ["4002:4002"]
+  whatsapp-vendor-sim:
+    <<: *app
+    command: npm run sim:whatsapp
+    environment: { <<: *env }
+    ports: ["4003:4003"]
+  department-sim:
+    <<: *app
+    command: npm run sim:department
+    environment: { <<: *env }
+    ports: ["4004:4004"]
+
+  application-service:
+    <<: *app
+    command: npm run start:api
+    environment: { <<: *env, SERVICE: application, PORT: 3001 }
+    ports: ["3001:3001"]
+  payment-service:
+    <<: *app
+    command: npm run start:api
+    environment: { <<: *env, SERVICE: payment, PORT: 3002 }
+    ports: ["3002:3002"]
+  allocation-service:
+    <<: *app
+    command: npm run start:api
+    environment: { <<: *env, SERVICE: allocation, PORT: 3003 }
+    ports: ["3003:3003"]
+  exam-service:
+    <<: *app
+    command: npm run start:api
+    environment: { <<: *env, SERVICE: exam, PORT: 3004 }
+    ports: ["3004:3004"]
+
+  worker-outbox:
+    <<: *app
+    command: npm run worker:outbox
+    environment: { <<: *env }
+  worker-core:
+    <<: *app
+    command: npm run worker:events -- application allocation objection payment
+    environment: { <<: *env }
+  worker-admitcard:
+    <<: *app
+    command: npm run worker:events -- admitcard
+    environment: { <<: *env }
+  worker-scanning:
+    <<: *app
+    command: npm run worker:events -- scanning
+    environment: { <<: *env }
+  worker-scoring:
+    <<: *app
+    command: npm run worker:events -- scoring rescoring
+    environment: { <<: *env }
+  worker-notify:
+    <<: *app
+    command: npm run worker:events -- notification department
+    environment: { <<: *env }
+
+volumes: { pgdata: {}, redisdata: {}, miniodata: {} }

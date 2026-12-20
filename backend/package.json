@@ -1,0 +1,36 @@
+{
+  "name": "parikshahub-backend",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start:api": "babel-node src/server.js",
+    "worker:outbox": "babel-node src/queues/workers/outboxRelay.worker.js",
+    "worker:events": "babel-node src/queues/workers/index.js",
+    "seed": "babel-node scripts/seed.js",
+    "sim:gateway": "babel-node scripts/simulators/paymentGateway.js",
+    "sim:sms": "babel-node scripts/simulators/smsVendor.js",
+    "sim:whatsapp": "babel-node scripts/simulators/whatsappVendor.js",
+    "sim:department": "babel-node scripts/simulators/departmentEndpoint.js",
+    "sim:hub": "babel-node scripts/simulators/scanningHub.js",
+    "test": "node --test src/tests/"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.600.0",
+    "@prisma/client": "^5.22.0",
+    "bullmq": "^5.12.0",
+    "express": "^4.21.0",
+    "ioredis": "^5.4.1",
+    "multer": "^1.4.5-lts.1",
+    "pdfkit": "^0.15.0",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.33.4",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.25.0",
+    "@babel/node": "^7.25.0",
+    "@babel/preset-env": "^7.25.0",
+    "babel-plugin-module-resolver": "^5.0.2",
+    "prisma": "^5.22.0"
+  }
+}

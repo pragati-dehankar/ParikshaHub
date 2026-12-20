@@ -1,0 +1,156 @@
+openapi: 3.0.3
+info:
+  title: ParikshaHub API
+  version: 1.0.0
+  description: Event-driven examination management API
+servers:
+  - url: http://localhost:3000/api
+    description: Combined local API gateway
+  - url: http://localhost:3001/api
+    description: Application service (split mode)
+components:
+  securitySchemes:
+    AdminKey:
+      type: apiKey
+      in: header
+      name: x-api-key
+paths:
+  /applications:
+    post:
+      summary: Register candidate (multipart/form-data with photo)
+      responses:
+        '201': { description: Application created }
+        '200': { description: Idempotent duplicate by email }
+  /applications/{id}:
+    get:
+      summary: Fetch application by ID
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Application record }, '404': { description: Not found } }
+  /applications/{id}/photo:
+    put:
+      summary: Replace candidate photo and regenerate admit card
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Photo updated } }
+  /payments:
+    post:
+      summary: Initiate ₹500 application fee payment
+      responses: { '201': { description: Payment initiated } }
+  /payments/{id}:
+    get:
+      summary: Fetch payment by ID
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Payment record } }
+  /webhooks/gateway:
+    post:
+      summary: Idempotent payment gateway callback
+      responses: { '200': { description: processed or duplicate_or_unknown } }
+  /centres:
+    get:
+      summary: List centres (optional district filter)
+      parameters: [{ name: district, in: query, schema: { type: string } }]
+      responses: { '200': { description: Centres list } }
+    post:
+      summary: Create centre
+      security: [{ AdminKey: [] }]
+      responses: { '201': { description: Centre created } }
+  /centres/{id}/cancel:
+    post:
+      summary: Cancel centre and reallocate candidates
+      security: [{ AdminKey: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Centre cancelled } }
+  /allocations/{applicationId}:
+    get:
+      summary: Get allocation or waitlist status
+      parameters: [{ name: applicationId, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Allocation status } }
+  /admit-cards/{applicationId}:
+    get:
+      summary: Download admit card PDF (serves old PDF while REGENERATING)
+      parameters: [{ name: applicationId, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: PDF binary }
+        '202': { description: Generating }
+  /scans:
+    post:
+      summary: Upload scanned OMR sheet (multipart/form-data)
+      responses: { '201': { description: Sheet created }, '200': { description: Duplicate ignored } }
+  /scans/review:
+    get:
+      summary: List sheets awaiting manual review
+      security: [{ AdminKey: [] }]
+      responses: { '200': { description: Review queue } }
+  /scans/{id}/resolve:
+    post:
+      summary: Resolve flagged OMR sheet
+      security: [{ AdminKey: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Sheet resolved } }
+  /scans/{barcode}:
+    get:
+      summary: Get scan status by barcode
+      parameters: [{ name: barcode, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Scan status } }
+  /answer-keys:
+    post:
+      summary: Publish or revise shift answer key
+      security: [{ AdminKey: [] }]
+      responses: { '201': { description: Answer key published } }
+  /answer-keys/{shift}:
+    get:
+      summary: Get active answer key for shift
+      parameters: [{ name: shift, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Active key } }
+  /scores/normalize:
+    post:
+      summary: Normalize scores across shifts
+      security: [{ AdminKey: [] }]
+      responses: { '200': { description: Normalized count } }
+  /scores/{barcode}:
+    get:
+      summary: Get evaluated score by barcode
+      parameters: [{ name: barcode, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Score record } }
+  /objections:
+    post:
+      summary: Submit ₹100 answer-key objection
+      responses: { '201': { description: Objection created } }
+    get:
+      summary: List objections
+      security: [{ AdminKey: [] }]
+      responses: { '200': { description: Objections list } }
+  /objections/{id}/resolve:
+    post:
+      summary: Accept (auto-refund) or reject objection
+      security: [{ AdminKey: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Objection resolved } }
+  /attendance:
+    post:
+      summary: Record candidate exam attendance
+      security: [{ AdminKey: [] }]
+      responses: { '201': { description: Attendance recorded } }
+  /results/publish:
+    post:
+      summary: Publish or revise merit list & warm Redis cache
+      security: [{ AdminKey: [] }]
+      responses: { '201': { description: Result revision published } }
+  /results/rebuild:
+    post:
+      summary: Reconstruct deleted merit list from history
+      security: [{ AdminKey: [] }]
+      responses: { '201': { description: Result rebuilt } }
+  /results:
+    get:
+      summary: Paginated active merit list (Redis read model)
+      responses: { '200': { description: Merit list } }
+  /results/{applicationId}:
+    get:
+      summary: Candidate rank & score lookup
+      parameters: [{ name: applicationId, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Candidate merit entry } }
+  /notifications:
+    get:
+      summary: Inspect sent/fallback notification logs
+      security: [{ AdminKey: [] }]
+      responses: { '200': { description: Notification logs } }
